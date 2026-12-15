@@ -876,6 +876,21 @@ function kvLarge(label, value, cls = '') {
   </div>`;
 }
 
+// QRZ answers a lookup of an old callsign with the holder's current record,
+// so a different <call> on that record is their new callsign.
+function newCallsign(results, callsign) {
+  const call = String(results.qrz?.data?.call || '').trim().toUpperCase();
+  const asked = String(callsign || '').toUpperCase();
+  // A portable lookup (W1AW/4, VE/W1AW) returns the base call's record: not a new call.
+  if (!call || call === asked || asked.split('/').includes(call)) return null;
+  return /^[A-Z0-9\/]+$/.test(call) ? call : null;
+}
+
+function lookupLink(cs) {
+  return `<a href="#" style="color:var(--accent);"
+    onclick="event.preventDefault();$('callsign-input').value='${cs}';doLookup();">${cs}</a>`;
+}
+
 function badge(text, type = 'badge-grey') {
   return `<span class="badge ${type}">${esc(text)}</span>`;
 }
@@ -1384,7 +1399,7 @@ function issuingAuthority(country) {
 }
 
 // ── Render: License ──────────────────────────────────────────────────────────
-function renderLicense(results) {
+function renderLicense(results, callsign) {
   const qrz = results.qrz?.data  || {};
   const cl  = results.callook?.data || {};
   const hq  = results.hamqth?.data || {};
@@ -1416,6 +1431,11 @@ function renderLicense(results) {
   const authority = issuingAuthority(country);
 
   let html = statusHtml;
+  const nowCall = newCallsign(results, callsign);
+  if (nowCall) html += `<div class="kv-row">
+      <span class="kv-label">Now Licensed As</span>
+      <span class="kv-value" style="font-weight:600;">${lookupLink(nowCall)} &rarr;</span>
+    </div>`;
   if (name)      html += kv('Name',       name);
   if (cls)       html += kv('Class',      cls, 'accent');
   if (authority) html += kv('Issued By',  authority);
@@ -1937,6 +1957,9 @@ function renderHeader(callsign, results, derived, ecrCoaster = false, callsignHi
   $('hdr-name').textContent = fullname || '';
 
   let badges = '';
+  const nowCall = newCallsign(results, callsign);
+  if (nowCall) badges += `<span class="badge badge-orange"
+    title="QRZ lists ${callsign} as an old callsign of ${nowCall}">Now ${lookupLink(nowCall)}</span>`;
   if (cls)  badges += badge(cls,  'badge-blue');
   if (dxcc) badges += badge(dxcc, 'badge-green');
   if (ecrCoaster) badges += `<span class="badge badge-green"
@@ -2295,7 +2318,7 @@ function render(payload) {
   renderPhotos(results, callsign);
   renderNotableBanner(callsign_history, currentHolderName);
   renderSocialIcons(social);
-  renderLicense(results);
+  renderLicense(results, callsign);
   renderFlags(results, callsign, social);
   renderPortableOps(payload);
   renderDigitalVoice(results, callsign);
