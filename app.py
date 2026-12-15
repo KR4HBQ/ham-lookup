@@ -36,6 +36,14 @@ if not os.environ.get("HAMQTH_USER") or not os.environ.get("HAMQTH_PASS"):
 
 # Anthropic API (optional — used for notability checks on callsign history)
 _anthropic_client = None
+_ANTHROPIC_MODEL = "claude-haiku-5-5"
+
+
+def _response_text(response):
+    """Join the text blocks of a Messages API response (skips thinking blocks)."""
+    return "".join(b.text for b in response.content if b.type == "text").strip()
+
+
 if os.environ.get("ANTHROPIC_API_KEY"):
     try:
         import anthropic as _anthropic_mod
@@ -690,11 +698,12 @@ def fetch_location_blurb(city: str, state: str, country: str) -> list:
             f"• Major tech hub hosting Intel, PayPal, and Cisco operations"
         )
         response = _anthropic_client.messages.create(
-            model="claude-haiku-4-5-20251001",
-            max_tokens=200,
+            model=_ANTHROPIC_MODEL,
+            max_tokens=1024,  # room for thinking plus the short answer
+            output_config={"effort": "low"},
             messages=[{"role": "user", "content": prompt}],
         )
-        text = (response.content[0].text or "").strip()
+        text = _response_text(response)
         lines = []
         if any(c in text for c in '•-*·'):
             for line in text.splitlines():
@@ -966,11 +975,12 @@ def _check_notability_claude(name: str) -> dict:
             f'"known_as": "common name if different from input, or empty string"}}'
         )
         response = _anthropic_client.messages.create(
-            model="claude-haiku-4-5-20251001",
-            max_tokens=200,
+            model=_ANTHROPIC_MODEL,
+            max_tokens=1024,  # room for thinking plus the short answer
+            output_config={"effort": "low"},
             messages=[{"role": "user", "content": prompt}],
         )
-        text = (response.content[0].text or "").strip()
+        text = _response_text(response)
         m = re.search(r'\{.*\}', text, re.DOTALL)
         if m:
             data = json.loads(m.group())
