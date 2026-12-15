@@ -1,0 +1,49 @@
+name: Traffic history
+
+# GitHub keeps traffic stats (clones, views, referrers) for only 14 days.
+# This saves them weekly as CSV files on the traffic-data branch.
+# Needs a repository secret TRAFFIC_TOKEN: a fine-grained token for this repository
+# with "Administration: Read-only" permission (the default Actions token can't read traffic).
+
+on:
+  schedule:
+    - cron: "17 6 * * 1"   # Mondays 06:17 UTC
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+concurrency: traffic-history
+
+jobs:
+  save:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v7
+
+      - name: Check out the traffic-data branch
+        run: |
+          if git ls-remote --exit-code --heads origin traffic-data >/dev/null; then
+            git fetch --depth=1 origin traffic-data:traffic-data
+            git worktree add data traffic-data
+          else
+            git worktree add --orphan -b traffic-data data
+          fi
+
+      - name: Save traffic stats
+        env:
+          TRAFFIC_TOKEN: ${{ secrets.TRAFFIC_TOKEN }}
+        run: python3 -I .github/scripts/traffic.py data
+
+      - name: Commit and push
+        working-directory: data
+        run: |
+          git add -A
+          if git diff --cached --quiet; then
+            echo "No changes"
+            exit 0
+          fi
+          git -c user.name="github-actions[bot]" \
+              -c user.email="41898282+github-actions[bot]@users.noreply.github.com" \
+              commit -q -m "Traffic stats as of $(date -u +%F)"
+          git push origin traffic-data
